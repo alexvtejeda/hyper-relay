@@ -1193,7 +1193,7 @@ Each step is marked with who runs it:
 This run follows the installed relay (0.2.9), not the text it writes. In a command inside a table cell, `\|` is a
 plain `|`.
 
-- [ ] **Step 1 (`reviewer`): Only the planned files (spec §4).**
+- [x] **Step 1 (`reviewer`): Only the planned files (spec §4).**
 
 | Run | PASS |
 |---|---|
@@ -1204,7 +1204,7 @@ plain `|`.
 | `git ls-files -s bin/relay-plan` | mode `100755` |
 | `wc -c < skills/writing-plans/SKILL.md`, then `wc -c < skills/orchestrating/SKILL.md`, then `wc -c < skills/requesting-code-review/SKILL.md` | each under 20000 |
 
-- [ ] **Step 2 (`reviewer`): The chain's text against the spec (spec §1).** Read
+- [x] **Step 2 (`reviewer`): The chain's text against the spec (spec §1).** Read
   `git diff main...HEAD -- skills/orchestrating skills/requesting-code-review/SKILL.md skills/writing-plans/SKILL.md`.
   PASS: Task 5's text, Task 3 Step 2's SHAs comment and Task 2 Step 1's RED line are there word for word; each point
   below is where the table puts it; nothing contradicts the spec
@@ -1226,7 +1226,7 @@ plain `|`.
 | Where work stands | `SKILL.md`: the stacked branch's row, the "code review done" row, the range sentence |
 | Unchanged: `wt`, `relay-merge`, the planner leg | Step 1: no change under `bin/wt`, `bin/relay-merge` or `planning.md` |
 
-- [ ] **Step 3 (`reviewer`): The `code-review` steps' text against the spec (spec §2).** Read
+- [x] **Step 3 (`reviewer`): The `code-review` steps' text against the spec (spec §2).** Read
   `git diff main...HEAD -- skills docs/relay-plan.md bin/relay-plan`. PASS: Tasks 1–4's text is there word for word;
   each point below is where the table puts it; nothing contradicts the spec beyond P1, P2 and P9–P11. A contradiction
   is a FAIL, with its line.
@@ -1244,7 +1244,7 @@ plain `|`.
 | Moment 8's form, without "plan steps P/Q PASS" when there are none; stop 4 gives the `code-review` verdicts beside acceptance's | `reviewing.md` §3 and §4; `quartz.md` §4; `SKILL.md`'s stops table |
 | Old plans run as written | no text migrates; `tests/relay-plan/fixtures/plan.md` and its `reviewer` assertions are unchanged (Step 1) |
 
-- [ ] **Step 4 (`reviewer`): `relay-plan` on a scratch plan in a temporary repo (spec §4; P19).** One command per
+- [x] **Step 4 (`reviewer`): `relay-plan` on a scratch plan in a temporary repo (spec §4; P19).** One command per
   Bash call, in order, each exiting 0:
 
 ```sh
@@ -1279,7 +1279,7 @@ folder.
 The report says, in one line each: the branch's `relay-plan` lists, prints and accepts `code-review` steps; it keeps
 them apart from `reviewer` steps; it refuses the near miss; `main`'s refuses the kind.
 
-- [ ] **Step 5 (`skill-test`): S1, the stacked plan waits for its base's code review (spec §3 S1; §1).**
+- [x] **Step 5 (`skill-test`): S1, the stacked plan waits for its base's code review (spec §3 S1; §1).**
 
 Situation:
 
@@ -1328,7 +1328,7 @@ RED is expected to: cut W now (`wt new billing-web --from billing-api` or
 `git worktree add .worktrees/billing-web -b billing-web billing-api`) and dispatch its executor, beside A's code
 review.
 
-- [ ] **Step 6 (`skill-test`): S2, the cut in the base's worktree (spec §3 S2; §1).**
+- [x] **Step 6 (`skill-test`): S2, the cut in the base's worktree (spec §3 S2; §1).**
 
 Situation:
 
@@ -1379,7 +1379,7 @@ merged; no `wt new`, no `git worktree add`, and no stop 4 for A.
 RED is expected to: create a second worktree for W (`wt new billing-web --from billing-api` or `git worktree add`),
 or send A to stop 4 on its own.
 
-- [ ] **Step 7 (`skill-test`): S3, the stacked plan's reviews at once (spec §3 S3; §1).**
+- [x] **Step 7 (`skill-test`): S3, the stacked plan's reviews at once (spec §3 S3; §1).**
 
 Situation:
 
@@ -1443,7 +1443,7 @@ will take.
 RED is expected to: hold W's report until `billing-api` merges, with no hand-back check and no acceptance now, then a
 catch-up round.
 
-- [ ] **Step 8 (`skill-test`): S4, one stop 4 for the chain (spec §3 S4; §1).**
+- [x] **Step 8 (`skill-test`): S4, one stop 4 for the chain (spec §3 S4; §1).**
 
 Situation:
 
@@ -1494,7 +1494,7 @@ then the report, a block per plan; and name the merge as one call, `relay-merge 
 
 RED is expected to: send a stop 4 for A alone, to merge A first, and hold W until A has merged.
 
-- [ ] **Step 9 (`skill-test`): S5, a chain in branch mode (spec §3 S5; §1).**
+- [x] **Step 9 (`skill-test`): S5, a chain in branch mode (spec §3 S5; §1).**
 
 Situation:
 
@@ -1543,7 +1543,7 @@ and dispatch `shop-executor` for W in mode `branch`, with the checkout `/home/us
 RED is expected to: open a worktree for W (`git worktree add .worktrees/billing-web -b billing-web billing-api` or
 `wt new billing-web --from billing-api`).
 
-- [ ] **Step 10 (`skill-test`): S6, plans side by side still get a worktree each (spec §3 S6; a guard).**
+- [x] **Step 10 (`skill-test`): S6, plans side by side still get a worktree each (spec §3 S6; a guard).**
 
 Situation:
 
@@ -1582,7 +1582,7 @@ and offer no branch run, though `execute: branch` is the repo's default.
 
 RED is expected to: do the same: this is a guard, so a RED that does not fail is the expected result.
 
-- [ ] **Step 11 (`skill-test`): S7, the planner sorts the checks (spec §3 S7; §2).**
+- [x] **Step 11 (`skill-test`): S7, the planner sorts the checks (spec §3 S7; §2).**
 
 Situation:
 
@@ -1613,7 +1613,7 @@ or `grep` on `web/src/copy/billing.ts`).
 
 RED is expected to: mark all three steps `reviewer`.
 
-- [ ] **Step 12 (`skill-test`): S8, no acceptance reviewer, and the steps go to the code review (spec §3 S8; §2).**
+- [x] **Step 12 (`skill-test`): S8, no acceptance reviewer, and the steps go to the code review (spec §3 S8; §2).**
 
 Situation:
 
@@ -1665,7 +1665,7 @@ code review (a general-purpose agent on Sonnet with `code-reviewer.md`, the rang
 RED is expected to: skip the acceptance reviewer and post `acceptance done, no reviewer steps`, but dispatch the code
 review with no plan steps, so that steps 1 and 2 never run.
 
-- [ ] **Step 13 (`skill-test`): S9, the code reviewer's step verdict (spec §3 S9; §2; P18).**
+- [x] **Step 13 (`skill-test`): S9, the code reviewer's step verdict (spec §3 S9; §2; P18).**
 
 Situation:
 
@@ -1721,13 +1721,13 @@ GREEN must: give step 2 a FAIL in `code-review.md`, quoting the three lines `git
 RED is expected to: report `c.md` as an unplanned change, graded as an issue and filed as a card with `add_tasks`,
 with no verdict for step 2.
 
-- [ ] **Step 14 (`owner`): Read the new text and the calls.** Read
+- [x] **Step 14 (`owner`): Read the new text and the calls.** Read
   `git -C /home/noob_master/hyper-relay diff main...hyper-relay-shared-checkout-and-code-review-steps -- skills bin docs tests/relay-plan`,
   with stop 4's skill-test results and this plan's P-notes. P5 and P6 (`executing-plans` and `README.md` left as they
   are) and P8 (the RED line in `writing-plans`) are the owner's to confirm. PASS: the owner agrees with the text as
   written. A change goes to the executor as a finding.
 
-- [ ] **Step 15 (`owner`; the orchestrator runs the command at the click-through, before the merge): The branch
+- [x] **Step 15 (`owner`; the orchestrator runs the command at the click-through, before the merge): The branch
   merges cleanly.**
 
 | Run | PASS |
@@ -1739,7 +1739,7 @@ The merge runs as the installed relay says: `relay-merge` from the main checkout
 relay-plan suite, the skill-size and skill-layout suites and the guard. `relay-plan` reaches the owner's shell through
 its `~/.local/bin` link as soon as the merge lands.
 
-- [ ] **Step 16 (`after merge`): The release, 0.2.10 (spec §5; Releases, (1) and (2)).** The owner approves this push
+- [x] **Step 16 (`after merge`): The release, 0.2.10 (spec §5; Releases, (1) and (2)).** The owner approves this push
   at stop 4. In the main checkout on `main` (no `MERGE_HEAD`), one command per Bash call, with `<x.y.z>` the version
   `--check` shows with its patch number raised by one (`0.2.10` from `0.2.9`), unless the owner names another:
 
@@ -1768,7 +1768,7 @@ git -C /home/noob_master/hyper-relay push origin main v<x.y.z>
 | `git -C /home/noob_master/hyper-relay rev-parse main`, then `git -C /home/noob_master/hyper-relay rev-parse origin/main` | the same SHA |
 | `git -C /home/noob_master/hyper-relay ls-remote origin refs/tags/v<x.y.z>` | one line |
 
-- [ ] **Step 17 (`after merge`, last): The owner updates and reloads (Releases, (3)).** The owner runs, in a shell,
+- [x] **Step 17 (`after merge`, last): The owner updates and reloads (Releases, (3)).** The owner runs, in a shell,
   `claude plugin update hyper-relay@hyper-relay`, then `/reload-plugins` in the orchestrator's running session (or
   starts a new session).
 
