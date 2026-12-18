@@ -79,7 +79,10 @@ the folder is the branch with everything up to its first `/` dropped and any lat
    - `image: <repo>:wt-<slug>` for each service with both `build` and `image`, so the stack's builds never retag your
      real images;
    - when a network pins a subnet (at most one may), `10.77.<slot>.0/24` instead, with each fixed address on it moved
-     into the new subnet, keeping its last number: `192.168.50.10` becomes `10.77.1.10` in slot 1.
+     into the new subnet, keeping its last number: `192.168.50.10` becomes `10.77.1.10` in slot 1. Docker gives the
+     other containers their addresses from one part of that subnet that holds no fixed address (`ip_range`:
+     `.128` to `.255`, or a smaller part when a fixed address is in there), so none of them can take a fixed one.
+     The gateway stays at `.1`.
 10. **Builds and starts** the stack (`docker compose up --build -d`, with the override), then waits until every
     service is running, and healthy where it has a health check, and every one-off service (a migration, say) has
     exited 0. A container that exits non-zero fails `wt up` and is named; so is a wait longer than
@@ -91,6 +94,11 @@ the folder is the branch with everything up to its first `/` dropped and any lat
 
 Running `wt up` again rebuilds the same stack on the same ports and keeps its database. Each run writes `.env` afresh
 from the base file and `WT_ENV` (steps 4 and 8): change those, not `.env`.
+
+A network keeps the address range it was made with. When a stack's network has another one (an older `wt` made it, or
+the compose file's fixed addresses changed), `wt up` says so, then removes the stack's containers and network and makes
+them again. Named volumes stay, so a database in one is kept and `wt down` is not needed; data in an anonymous volume
+is not carried over.
 
 ### `wt ls` and `wt down`
 
@@ -165,7 +173,10 @@ Three environment variables, read when `wt` runs (they are not `.wt.conf` keys):
 | The stack's name belongs to another worktree | Stops, and names that worktree. |
 | `WT_SETUP` fails | Stops before building, and says so. It runs again on the next `wt up`. |
 | The build, a migration or the seed fails | Exits non-zero and gives the logs command. The stack stays up for you to look at. A failed seed is not recorded, so the next `wt up` runs it again; when a half-done seed makes that unsafe, `wt down` then `wt up` starts clean. |
-| A port is taken between allocation and start | Says so; the next `wt up` allocates new ports. |
+| A host port is taken between allocation and start | Says so; the next `wt up` allocates new ports. When this run was also to seed, it says to run `wt down` first: the seed may have started, and a second one over a part-filled database can fail. |
+| An address in the stack's own network is already taken | Says so, and to run `wt down`, which deletes the stack's database, then `wt up`. |
+| Fixed addresses in every part of the subnet (`.64`–`.127`, `.128`–`.191` and `.192`–`.255`) | Stops before building: no part is left for the other containers' addresses. |
+| A container you attached to the stack's network by hand, when that network has to be replaced | Docker refuses and names it, with the stack's containers already removed. Remove that container, then run `wt up` again; the database is kept. |
 | A worktree is removed while its stack runs | `wt ls` marks the stack stale. `wt` never removes a stack on its own. |
 
 ## Safety

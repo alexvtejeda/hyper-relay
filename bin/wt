@@ -146,7 +146,23 @@ allocate_ports() { # config.json
     rm -f "$STATE/ports.wanted"
 }
 
-# Writes the override, and $STATE/images and $STATE/ips as it goes.
+# Prints the first part of the stack's subnet that holds no fixed address. Docker takes its
+# automatic addresses from there: from the whole subnet, it could give a container an
+# address that is another's fixed one.
+free_range() {
+    for part in 128/25 128/26 192/26 64/26; do
+        first=${part%/*}
+        last=$((first + (1 << (32 - ${part#*/})) - 1))
+        if awk -F. -v a="$first" -v b="$last" '$NF >= a && $NF <= b { found = 1 } END { exit found }' "$STATE/ips"; then
+            printf '%s.%s' "$subnet_prefix" "$part"
+            return 0
+        fi
+    done
+    die "no part of $subnet_prefix.0/24 is free of fixed addresses, so containers without one could take them; pin them closer together in the compose file"
+}
+
+# Writes the override, and $STATE/images and $STATE/ips as it goes. Sets IP_RANGE when a
+# network pins a subnet.
 write_override() { # config.json
     cfg=$1
     pinned=$(jq -r '[.networks // {} | to_entries[] | select(.value.ipam.config[0].subnet? != null) | .key] | join(" ")' "$cfg")
@@ -195,8 +211,10 @@ write_override() { # config.json
     done
     rm -f "$STATE/svc.yml"
     if [ -n "$pinned" ]; then
-        printf 'networks:\n  %s:\n    ipam:\n      config: !override\n        - subnet: %s.0/24\n' \
-            "$pinned" "$subnet_prefix" >> "$out"
+        IP_RANGE=$(free_range)
+        # With a range and no gateway, Docker would move the gateway into the range.
+        printf 'networks:\n  %s:\n    ipam:\n      config: !override\n        - subnet: %s.0/24\n          ip_range: %s\n          gateway: %s.1\n' \
+            "$pinned" "$subnet_prefix" "$IP_RANGE" "$subnet_prefix" >> "$out"
     fi
     sort -u "$STATE/images.new" > "$STATE/images"
     rm -f "$STATE/images.new"
@@ -254,15 +272,34 @@ apply_env() {
     rm -f "$STATE/env.new"
 }
 
+# A network keeps the range it was made with. Left to replace one itself, compose reconnects
+# the same containers without their fixed addresses, so wt removes them first, and up makes
+# them again. Never -v: the stack's volumes stay.
+replace_old_network() { # config.json
+    [ -n "$IP_RANGE" ] || return 0
+    network=$(jq -r --arg n "$pinned" '.networks[$n].name' "$1")
+    range=$(docker network inspect "$network" --format '{{range .IPAM.Config}}{{.IPRange}}{{end}}' 2>/dev/null) || return 0
+    case $range in
+        *"$IP_RANGE"*) return 0 ;;
+    esac
+    printf 'wt: replacing the network of %s and its containers; its named volumes stay\n' "$STACK"
+    (cd "$STATE" && docker compose -p "$STACK" down --remove-orphans)
+}
+
 start_stack() {
     log="$STATE/up.log"
     { dc up --build -d && echo 0 > "$STATE/up.rc" || echo $? > "$STATE/up.rc"; } 2>&1 | tee "$log"
     rc=$(cat "$STATE/up.rc")
     rm -f "$STATE/up.rc"
     [ "$rc" = 0 ] && return 0
-    if grep -qiE 'port is already allocated|address already in use' "$log"; then
+    if grep -qiE 'port is already allocated|bind host port .*address already in use|bind: address already in use' "$log"; then
         rm -f "$STATE/ports"
-        die "a port was taken during start; run wt up again to allocate new ones"
+        # A second seed over a part-filled database can fail, so a run that seeds starts clean.
+        [ -z "$PROFILE" ] || die "a host port was taken during start, and the seed may have started; run wt down, then wt up"
+        die "a host port was taken during start; run wt up again to allocate new ones"
+    fi
+    if grep -qi 'address already in use' "$log"; then
+        die "an address in the stack's own network was already taken; run wt down, which deletes this stack's database, then wt up"
     fi
     die "docker compose up failed (exit $rc); see docker compose -p $STACK logs, or wt down to start clean"
 }
@@ -309,6 +346,7 @@ cmd_up() {
     run_setup_once
 
     OVERRIDE=
+    IP_RANGE=
     PROFILE=$SEED_PROFILE
     dc config --format json > "$STATE/config.json"
     allocate_ports "$STATE/config.json"
@@ -318,6 +356,7 @@ cmd_up() {
     OVERRIDE="$STATE/override.yml"
     PROFILE=
     [ -f "$STATE/seeded" ] || PROFILE=$SEED_PROFILE
+    replace_old_network "$STATE/config.json"
     start_stack
     wait_ready
     [ -z "$PROFILE" ] || : > "$STATE/seeded"

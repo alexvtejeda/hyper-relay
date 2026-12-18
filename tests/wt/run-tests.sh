@@ -38,6 +38,10 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 case " $* " in
     *" config --format json "*) cat "$FAKE_CONFIG" ;;
     *" ps -a --format json "*) cat "$FAKE_PS" ;;
+    *" network inspect "*)
+        [ -n "${FAKE_RANGE:-}" ] || exit 1
+        printf '%s\n' "$FAKE_RANGE"
+        ;;
     *" up --build -d "*)
         [ -z "${FAKE_UP_OUTPUT:-}" ] || printf '%s\n' "$FAKE_UP_OUTPUT"
         exit "${FAKE_UP_RC:-0}"
@@ -75,7 +79,7 @@ new_case() { # fixture branch
     export FAKE_CONFIG="$FIXTURES/$1.json"
     export FAKE_PS="$FIXTURES/ps-ok.json"
     : > "$FAKE_LOG"
-    unset FAKE_BUSY FAKE_UP_RC FAKE_UP_OUTPUT
+    unset FAKE_BUSY FAKE_UP_RC FAKE_UP_OUTPUT FAKE_RANGE
 }
 
 run_wt() { # dir args...
@@ -213,12 +217,61 @@ ST="$STATE_DIR/myproj-wt-feat-one"
 OV=$(cat "$ST/override.yml")
 assert_contains "the subnet moves to the slot" '- subnet: 10.77.1.0/24' "$OV"
 assert_contains "the subnet replaces the old one" 'config: !override' "$OV"
+assert_contains "automatic addresses come from the upper half" 'ip_range: 10.77.1.128/25' "$OV"
+assert_eq "the gateway stays at .1" 1 "$(grep -cx ' *gateway: 10.77.1.1' "$ST/override.yml")"
+assert_not_contains "a new stack has no network to replace" " down " "$(cat "$FAKE_LOG")"
 assert_contains "the fixed address keeps its last octet" 'ipv4_address: 10.77.1.10' "$OV"
 assert_contains "the trusted proxy follows the address" 'TRUSTED_PROXY_CIDRS=10.77.1.10/32' "$(cat "$WT/.env")"
 assert_contains "seed services get the new image tag" 'seed-builtin:' "$OV"
 assert_eq "one tag per repo" 3 "$(wc -l < "$ST/images")"
 run_wt "$WT" up
 assert_eq "setup runs only once" 1 "$(wc -l < "$WT/setup.log")"
+
+# Pins api, db, redis and web to the given last numbers (as many as given) and runs up.
+pin_up() { # last-number...
+    new_case pinned-net feat/one
+    conf "WT_ENV="
+    jq --args '.services |= (del(.web.networks) | reduce ($ARGS.positional | to_entries[]) as $p (.;
+        .[["api", "db", "redis", "web"][$p.key]].networks.default.ipv4_address = "172.30.0.\($p.value)"))' \
+        "$@" < "$FIXTURES/pinned-net.json" > "$CASE_DIR/config.json"
+    export FAKE_CONFIG="$CASE_DIR/config.json"
+    run_wt "$WT" up
+    RANGE=$(sed -n 's/^ *ip_range: //p' "$STATE_DIR/myproj-wt-feat-one/override.yml")
+}
+pin_up 10 127
+assert_eq "the lower half leaves the upper half free" 10.77.1.128/25 "$RANGE"
+pin_up 10 192
+assert_eq "an address in the top quarter moves the range" 10.77.1.128/26 "$RANGE"
+pin_up 10 128
+assert_eq "an address in the third quarter moves the range" 10.77.1.192/26 "$RANGE"
+pin_up 10 191 255
+assert_eq "addresses in both upper quarters move the range" 10.77.1.64/26 "$RANGE"
+pin_up 10 64 128 192
+assert_eq "addresses in every part are refused" 1 "$RC"
+assert_contains "the refusal says why" "no part of 10.77.1.0/24 is free of fixed addresses" "$OUT"
+assert_not_contains "the refusal builds nothing" "up --build" "$(cat "$FAKE_LOG")"
+
+echo '--- a network made with another range'
+new_case pinned-net feat/one
+conf "WT_SEED_PROFILE=seed"
+run_wt "$WT" up
+: > "$FAKE_LOG"
+export FAKE_RANGE='invalid Prefix'
+run_wt "$WT" up
+assert_eq "an old network is replaced: exit" 0 "$RC"
+assert_contains "an old network is looked up by its name" "network inspect x_default" "$(cat "$FAKE_LOG")"
+assert_eq "its containers go before up, and its volumes stay" \
+    "compose -p myproj-wt-feat-one down --remove-orphans" "$(sed '/up --build/,$d' "$FAKE_LOG" | grep ' down ')"
+assert_contains "the replacement is announced" "its named volumes stay" "$OUT"
+assert_not_contains "the replaced stack is not seeded again" "--profile seed" "$(grep -- 'up --build' "$FAKE_LOG")"
+: > "$FAKE_LOG"
+export FAKE_RANGE=10.77.1.128/25
+run_wt "$WT" up
+assert_not_contains "a network with the right range is kept" " down " "$(cat "$FAKE_LOG")"
+# A network with IPv6 too lists a second entry, with no range.
+export FAKE_RANGE='10.77.1.128/25invalid Prefix'
+run_wt "$WT" up
+assert_not_contains "an IPv6 entry does not hide the right range" " down " "$(cat "$FAKE_LOG")"
 
 echo '--- slots and limit'
 new_case app feat/one
@@ -255,9 +308,36 @@ export FAKE_UP_RC=1
 export FAKE_UP_OUTPUT="Bind for 127.0.0.1:30100 failed: port is already allocated"
 run_wt "$WT" up
 assert_eq "a taken port fails" 1 "$RC"
-assert_contains "a taken port says what to do" "run wt up again" "$OUT"
+assert_contains "a taken port is called a host port" "a host port was taken" "$OUT"
+assert_contains "a taken port while seeding starts clean" "run wt down, then wt up" "$OUT"
+assert_not_contains "a taken port while seeding never says to just retry" "run wt up again" "$OUT"
 assert_eq "a taken port frees the allocation" 1 "$([ -f "$STATE_DIR/myproj-wt-feat-one/ports" ]; echo $?)"
 assert_eq "a failed up leaves the seed unmarked" 1 "$([ -f "$STATE_DIR/myproj-wt-feat-one/seeded" ]; echo $?)"
+
+new_case app feat/one
+conf "$APP_CONF"
+run_wt "$WT" up
+export FAKE_UP_RC=1
+for message in "Bind for 127.0.0.1:30100 failed: port is already allocated" \
+    "failed to bind host port 127.0.0.1:30100/tcp: address already in use" \
+    "listen tcp4 127.0.0.1:30100: bind: address already in use"; do
+    export FAKE_UP_OUTPUT="Error response from daemon: failed to set up container networking: $message"
+    run_wt "$WT" up
+    assert_contains "a taken port after the seed: ${message%% *}" "a host port was taken during start; run wt up again" "$OUT"
+done
+
+# The stack's name holds "bind", which must not make this look like a port.
+new_case pinned-net fix/keybind
+conf "WT_ENV="
+run_wt "$WT" up
+export FAKE_UP_RC=1
+export FAKE_UP_OUTPUT="Container myproj-wt-fix-keybind-web-1 Error response from daemon: failed to set up container networking: Address already in use"
+run_wt "$WT" up
+assert_eq "an address clash fails" 1 "$RC"
+assert_contains "an address clash is named" "an address in the stack's own network" "$OUT"
+assert_contains "an address clash says what to do, and its cost" "run wt down, which deletes this stack's database, then wt up" "$OUT"
+assert_not_contains "an address clash blames no port" "port" "$(printf '%s\n' "$OUT" | grep '^wt: ')"
+assert_eq "an address clash keeps the ports" 0 "$([ -f "$STATE_DIR/myproj-wt-fix-keybind/ports" ]; echo $?)"
 
 new_case app feat/one
 conf "$APP_CONF"
