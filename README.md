@@ -1,5 +1,8 @@
 # hyper-relay
 
+> **This repo is archived.** Development has moved into a private project. 0.2.11 is the last public version, and it stays
+> available here under its [MIT license](LICENSE).
+
 <p align="center">
   <img src="assets/hyper-relay.jpg" width="500" alt="Two robots sprint down a floodlit stadium track; the white one hands a glowing baton to the red-and-black one under a HYPER-RELAY banner.">
 </p>
